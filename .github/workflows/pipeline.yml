@@ -92,53 +92,36 @@ jobs:
           if-no-files-found: ignore
 
   sonarQube-scan:
-    name: SonarQube-Scan
+    name: SonarQube Quality Gate
     runs-on: ubuntu-latest
     needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - name: Check out Git history
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
- 
-      - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
           cache: maven
- 
-      - name: Cache SonarCloud packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.sonar/cache
-          key: ${{ runner.os }}-sonar
-          restore-keys: ${{ runner.os }}-sonar
- 
-      - name: Compile project for analysis
-        run: mvn -B compile -DskipTests
- 
-      - name: SonarQube code analysis
-        uses: SonarSource/sonarqube-scan-action@v4
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
-        with:
-          args: >
-            -Dsonar.projectKey=${{ env.SONAR_PROJECT_KEY }}
-            -Dsonar.organization=${{ env.SONAR_ORGANIZATION }}
-            -Dsonar.java.binaries=target/classes
- 
-      - name: SonarCloud Quality Gate Check
-        id: quality-gate
-        uses: phwt/sonarqube-quality-gate-action@v1
-        with:
-          sonar-project-key: ${{ env.SONAR_PROJECT_KEY }}
-          sonar-host-url: https://sonarcloud.io
-          sonar-token: ${{ env.SONAR_TOKEN }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          fail-on-quality-gate-error: false
 
+      - name: Analyze with SonarQube
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+        run: |
+          ./mvnw -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+            -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
+            -Dsonar.qualitygate.wait=true
   trivy-scan:
     name: Trivy Security Scan
     runs-on: ubuntu-latest
